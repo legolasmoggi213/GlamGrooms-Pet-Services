@@ -229,9 +229,9 @@
     renderRecentActivity('grooming', grooming, groomingActivityEl);
     renderRecentActivity('hotel', hotel, hotelActivityEl);
     renderTransactionHistory(grooming, hotel);
-    const pendingGroomingToday = grooming.filter((booking) => booking.date === businessDate
+    const pendingGroomingArrivals = grooming.filter((booking) => String(booking.date || '') >= businessDate
       && String(booking.status || '').toLowerCase() === 'pending');
-    const pendingHotelToday = hotel.filter((booking) => booking.checkIn === businessDate
+    const pendingHotelArrivals = hotel.filter((booking) => String(booking.checkIn || '') >= businessDate
       && String(booking.status || '').toLowerCase() === 'pending');
     const groomingToday = grooming.filter((booking) => booking.date === businessDate
       && ['pending', 'scheduled', 'confirmed', 'in-progress'].includes(String(booking.status || '').toLowerCase()));
@@ -257,7 +257,7 @@
       statCard('Customers', stats.customers, 'purple', '/admin/customers.html'),
       statCard('Pets', stats.pets, 'purple', '/admin/pets.html'),
       statCard("Today's Active Appointment Arrivals", groomingToday.length + todaysHotelArrivals.length, 'green', '#staff-today-active-arrivals'),
-      statCard('Pending Appointment Arrivals', pendingGroomingToday.length + pendingHotelToday.length, 'orange', '#staff-pending-arrivals', 'staff-pending-arrivals-count'),
+      statCard('Pending Appointment Arrivals', pendingGroomingArrivals.length + pendingHotelArrivals.length, 'orange', '#staff-pending-arrivals', 'staff-pending-arrivals-count'),
       statCard('Upcoming Arrivals', upcomingGrooming.length + upcomingHotelArrivals.length, 'orange', '#staff-upcoming-arrivals'),
       revenueStatCard('Grooming Revenue (ONLINE PAYMENT)', fmtMoney(stats.grooming.onlinePaymentRevenue), 'grooming', 'online'),
       revenueStatCard('Hotel Revenue (ONLINE PAYMENT)', fmtMoney(stats.hotel.onlinePaymentRevenue), 'hotel', 'online'),
@@ -267,8 +267,8 @@
       statCard('Total Revenue', fmtMoney(stats.totalRevenue), 'purple', '#staff-revenue'),
     ].join('');
 
-    pendingGroomingRows.innerHTML = pendingGroomingToday.length
-      ? pendingGroomingToday
+    pendingGroomingRows.innerHTML = pendingGroomingArrivals.length
+      ? pendingGroomingArrivals
         .sort((left, right) => String(left.time || '').localeCompare(String(right.time || '')))
         .map((booking) => `
           <tr>
@@ -278,10 +278,10 @@
             <td>${statusBadge(booking.status)}</td>
             <td><button class="btn btn-success btn-sm" type="button" data-confirm-arrival data-booking-type="grooming" data-booking-id="${escapeHtml(booking.id)}">Confirm</button></td>
           </tr>`).join('')
-      : '<tr><td colspan="5" class="empty">No pending grooming arrivals today.</td></tr>';
+      : '<tr><td colspan="5" class="empty">No pending grooming arrivals.</td></tr>';
 
-    pendingHotelRows.innerHTML = pendingHotelToday.length
-      ? pendingHotelToday
+    pendingHotelRows.innerHTML = pendingHotelArrivals.length
+      ? pendingHotelArrivals
         .sort((left, right) => String(left.checkInTime || '').localeCompare(String(right.checkInTime || '')))
         .map((booking) => {
           const rooms = Array.isArray(booking.petRooms) && booking.petRooms.length
@@ -296,7 +296,7 @@
               <td><button class="btn btn-success btn-sm" type="button" data-confirm-arrival data-booking-type="hotel" data-booking-id="${escapeHtml(booking.id)}">Confirm</button></td>
             </tr>`;
         }).join('')
-      : '<tr><td colspan="5" class="empty">No pending pet hotel arrivals today.</td></tr>';
+      : '<tr><td colspan="5" class="empty">No pending pet hotel arrivals.</td></tr>';
 
     todayActiveGroomingRows.innerHTML = groomingToday.length
       ? groomingToday.sort((left, right) => String(left.time || '').localeCompare(String(right.time || '')))

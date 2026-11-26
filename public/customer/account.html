@@ -156,6 +156,10 @@
 
   <script src="/js/mobile-number.js"></script>
   <script>
+    const readCsrfToken = () => {
+      const cookie = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('csrf_token='));
+      return cookie ? decodeURIComponent(cookie.slice('csrf_token='.length)) : '';
+    };
     const params = new URLSearchParams(location.search);
     const showSuccessToast = params.get('justRegistered') === '1';
     const paymentSuccess = params.get('payment_success') === '1';
@@ -288,8 +292,7 @@
     const bookingCanRequestReschedule = (item, type) => {
       if (item.paymentMethod === 'qrph' && String(item.paymentStatus || '').toLowerCase() !== 'paid') return false;
       const status = String(item.status || '').toLowerCase();
-      if (type === 'grooming' && ['completed', 'cancelled'].includes(status)) return false;
-      if (type === 'hotel' && ['checked-in', 'checked-out', 'cancelled'].includes(status)) return false;
+      if (status !== 'pending' || item.confirmedAt) return false;
       const date = type === 'hotel' ? item.checkIn : item.date;
       const time = type === 'hotel' ? item.checkInTime : item.time || '00:00';
       return Boolean(date && new Date(`${date}T${time || '00:00'}:00`) > new Date());
@@ -302,17 +305,19 @@
       ));
       const pendingRequest = matchingRequests.find((request) => request.status === 'pending');
 
-      if (pendingRequest) {
-        actions.push('<p class="transaction-meta">Reschedule request sent. Waiting for staff approval.</p>');
-      } else if (bookingCanRequestReschedule(item, type)) {
-        const latestRequest = matchingRequests[0];
-        if (latestRequest?.status === 'declined') {
-          actions.push('<p class="transaction-meta">Your previous reschedule request was declined. You can send another request.</p>');
-        } else if (latestRequest?.status === 'approved') {
-          actions.push('<p class="transaction-meta">Your previous reschedule request was approved.</p>');
+      if (bookingCanRequestReschedule(item, type)) {
+        if (pendingRequest) {
+          actions.push('<p class="transaction-meta">Reschedule request sent. Waiting for staff approval.</p>');
+        } else {
+          const latestRequest = matchingRequests[0];
+          if (latestRequest?.status === 'declined') {
+            actions.push('<p class="transaction-meta">Your previous reschedule request was declined. You can send another request.</p>');
+          } else if (latestRequest?.status === 'approved') {
+            actions.push('<p class="transaction-meta">Your previous reschedule request was approved.</p>');
+          }
+          actions.push(`<div class="profile-actions"><button class="btn btn-outline btn-sm" type="button" data-request-reschedule-type="${type}" data-request-reschedule-id="${escapeHtml(item.id)}">Request reschedule</button></div>`);
         }
-        actions.push(`<div class="profile-actions"><button class="btn btn-outline btn-sm" type="button" data-request-reschedule-type="${type}" data-request-reschedule-id="${escapeHtml(item.id)}">Request reschedule</button></div>`);
-      };
+      }
 
       if (bookingCanCancel(item, type)) {
         actions.push(`<div class="profile-actions"><button class="btn btn-danger btn-sm" type="button" data-cancel-type="${type}" data-cancel-id="${escapeHtml(item.id)}">Cancel booking</button></div>`);
@@ -389,9 +394,13 @@
         const endpoint = requestOnly
           ? `/api/v1/bookings/customer/${activeBooking.type}/${encodeURIComponent(activeBooking.id)}/reschedule-request`
           : `/api/v1/bookings/customer/${activeBooking.type}/${encodeURIComponent(activeBooking.id)}`;
+        const csrfToken = readCsrfToken();
         const response = await fetch(endpoint, {
           method: requestOnly ? 'POST' : 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+          },
           credentials: 'include',
           body: JSON.stringify(body),
         });

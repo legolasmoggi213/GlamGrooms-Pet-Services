@@ -841,7 +841,7 @@ const isFutureBooking = (booking, bookingType) => {
 };
 
 const ensureCustomerCanChangeBooking = (booking, bookingType, res) => {
-  if (String(booking.status || '').toLowerCase() !== 'pending') {
+  if (String(booking.status || '').toLowerCase() !== 'pending' || booking.confirmedAt) {
     res.status(409).json({ error: 'Only pending bookings can be changed from your account.' });
     return false;
   }
@@ -1098,10 +1098,8 @@ const requestCustomerBookingReschedule = async (req, res, next) => {
       return res.status(409).json({ error: 'Complete or cancel the pending online payment before requesting a reschedule.' });
     }
     const status = String(booking.status || '').toLowerCase();
-    if (!isFutureBooking(booking, bookingType)
-      || (bookingType === 'grooming' && ['completed', 'cancelled'].includes(status))
-      || (bookingType === 'hotel' && ['checked-in', 'checked-out', 'cancelled'].includes(status))) {
-      return res.status(409).json({ error: 'Only upcoming bookings can be submitted for rescheduling.' });
+    if (!isFutureBooking(booking, bookingType) || status !== 'pending' || booking.confirmedAt) {
+      return res.status(409).json({ error: 'Only upcoming bookings awaiting admin confirmation can be submitted for rescheduling.' });
     }
 
     const body = req.body || {};

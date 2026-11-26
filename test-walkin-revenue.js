@@ -6,12 +6,14 @@ const now = new Date();
 const grooming = [
   { id: 'g-pos', status: 'completed', paymentStatus: 'paid', paymentMethod: 'cash', price: 50, service: 'grooming-basic-m', checkedOutAt: now, updatedAt: now },
   { id: 'g-counter', status: 'completed', paymentStatus: 'paid', paymentMethod: 'cash', price: 125, service: 'grooming-full-m', checkedOutAt: now, updatedAt: now },
+  { id: 'g-active', status: 'in-progress', paymentStatus: 'paid', paymentMethod: 'cash', price: 80, service: 'grooming-full-s', paymentPaidAt: now, updatedAt: now },
   { id: 'g-online', status: 'completed', paymentStatus: 'paid', paymentMethod: 'qrph', price: 300, service: 'grooming-basic-s', checkedOutAt: now, updatedAt: now },
   { id: 'g-unpaid', status: 'completed', paymentStatus: 'unpaid', paymentMethod: 'cash', price: 700, service: 'grooming-basic-s', checkedOutAt: now, updatedAt: now },
 ];
 const hotel = [
   { id: 'h-pos', status: 'checked-out', paymentStatus: 'paid', paymentMethod: 'cash', totalPrice: 75, roomType: 'staycation-standard', checkedOutAt: now, updatedAt: now },
   { id: 'h-counter', status: 'checked-out', paymentStatus: 'paid', paymentMethod: 'cash', totalPrice: 200, roomType: 'staycation-deluxe', checkedOutAt: now, updatedAt: now },
+  { id: 'h-active', status: 'checked-in', paymentStatus: 'paid', paymentMethod: 'cash', totalPrice: 60, roomType: 'staycation-standard', paymentPaidAt: now, updatedAt: now },
   { id: 'h-online', status: 'checked-out', paymentStatus: 'paid', paymentMethod: 'qrph', totalPrice: 500, roomType: 'staycation-standard', checkedOutAt: now, updatedAt: now },
 ];
 const cashTransactions = [
@@ -52,21 +54,23 @@ const invoke = async (handler, query = {}) => {
 
 (async () => {
   const stats = await invoke(adminController.getStats);
-  assert.equal(stats.walkInRevenue, 485);
+  assert.equal(stats.walkInRevenue, 625);
 
   const revenue = await invoke(adminController.getRevenueAnalytics, { period: 'daily' });
-  assert.equal(revenue.totals.walkIn, 485);
+  assert.equal(revenue.totals.walkIn, 625);
+  assert.equal(revenue.walkIn.reduce((sum, bucket) => sum + bucket.revenue, 0), 625);
   assert.equal(revenue.totals.combined, stats.totalRevenue);
 
   const sales = await invoke(adminController.getWalkInSalesAnalytics, { period: 'daily' });
-  assert.equal(sales.allTimeSales, 485);
+  assert.equal(sales.allTimeSales, 625);
+  assert.equal(sales.allTimeTransactions, 6);
 
   const breakdown = await invoke(adminController.getRevenueBreakdown);
-  assert.equal(breakdown.overTheCounter.reduce((sum, item) => sum + item.revenue, 0), 485);
+  assert.equal(breakdown.overTheCounter.reduce((sum, item) => sum + item.revenue, 0), 625);
 
   const report = await invoke(adminController.getOperationalReport, { type: 'walkin' });
-  assert.equal(report.rows.length, 4);
-  assert.equal(report.rows.reduce((sum, row) => sum + Number(row[6]), 0), 485);
+  assert.equal(report.rows.length, 6);
+  assert.equal(report.rows.reduce((sum, row) => sum + Number(row[6]), 0), 625);
   console.log('Walk-in revenue checks passed across admin/staff dashboards, analytics, breakdown, and report.');
 })().catch((error) => {
   console.error(error.stack || error);

@@ -268,12 +268,13 @@ const getWalkInRevenueRecords = (cashTransactions, groomingRecords, hotelRecords
   const paidTransactions = cashTransactions.filter(isPaidWalkInTransaction);
   const posBookingReferences = new Set(paidTransactions.flatMap((transaction) =>
     (transaction.bookingReferences || []).map((reference) => `${reference.type}:${reference.id}`)));
-  const checkedOutBookings = [
-    ...groomingRecords.filter((booking) => booking.status === 'completed').map((booking) => ({ booking, type: 'grooming' })),
-    ...hotelRecords.filter((booking) => booking.status === 'checked-out').map((booking) => ({ booking, type: 'hotel' })),
+  const cashBookings = [
+    ...groomingRecords.map((booking) => ({ booking, type: 'grooming' })),
+    ...hotelRecords.map((booking) => ({ booking, type: 'hotel' })),
   ].flatMap(({ booking, type }) => {
     const amount = Number(type === 'grooming' ? booking.price : booking.totalPrice);
     if (!isPaidCashBooking(booking)
+      || ['cancelled', 'canceled'].includes(String(booking.status || '').toLowerCase())
       || posBookingReferences.has(`${type}:${booking.id}`)
       || !Number.isFinite(amount)
       || amount <= 0) return [];
@@ -286,9 +287,9 @@ const getWalkInRevenueRecords = (cashTransactions, groomingRecords, hotelRecords
         unitPrice: item.revenue,
         lineTotal: item.revenue,
       }));
-    const paidAt = booking.checkedOutAt || booking.updatedAt || booking.paymentPaidAt || booking.createdAt;
+    const paidAt = booking.paymentPaidAt || booking.checkedOutAt || booking.updatedAt || booking.createdAt;
     return [{
-      id: `${type}-checkout-${booking.id}`,
+      id: `${type}-cash-booking-${booking.id}`,
       type: 'walk-in',
       bookingType: type,
       bookingId: String(booking.id),
@@ -308,10 +309,10 @@ const getWalkInRevenueRecords = (cashTransactions, groomingRecords, hotelRecords
     }];
   });
 
-  return { transactions: [...paidTransactions, ...checkedOutBookings], checkedOutBookings };
+  return { transactions: [...paidTransactions, ...cashBookings], cashBookings };
 };
 
-const checkedOutCashRevenueForPeriod = (records, period, buckets) => {
+const cashBookingRevenueForPeriod = (records, period, buckets) => {
   const validKeys = new Set(buckets.map(({ key }) => key));
   return records.reduce((total, record) => {
     const dateKey = walkInSalesDateKey(record);
@@ -399,14 +400,14 @@ const getStats = async (req, res, next) => {
     const hotelOnlinePaymentRevenue = hotelRecords
       .filter(isPaidOnlineBooking)
       .reduce((total, record) => total + Number(record.totalPrice || 0), 0);
-    const { transactions: walkInRevenueRecords, checkedOutBookings } = getWalkInRevenueRecords(
+    const { transactions: walkInRevenueRecords, cashBookings } = getWalkInRevenueRecords(
       cashTransactions,
       groomingRecords,
       hotelRecords,
     );
     const walkInRevenue = walkInRevenueRecords
       .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
-    const checkedOutCashRevenue = checkedOutBookings
+    const cashBookingRevenue = cashBookings
       .reduce((total, booking) => total + Number(booking.amount || 0), 0);
     const overTheCounterRevenue = walkInRevenue;
     const productSalesRevenue = cashTransactions
@@ -438,7 +439,7 @@ const getStats = async (req, res, next) => {
       walkInRevenue,
       overTheCounterRevenue,
       productSalesRevenue,
-      totalRevenue: (groomingRevenue || 0) + (hotelRevenue || 0) + overTheCounterRevenue - checkedOutCashRevenue,
+      totalRevenue: (groomingRevenue || 0) + (hotelRevenue || 0) + overTheCounterRevenue - cashBookingRevenue,
     });
   } catch (error) {
     next(error);
@@ -616,7 +617,7 @@ const getRevenueAnalytics = async (req, res, next) => {
       findRevenueRecords(HotelReservation, REVENUE_HOTEL_STATUSES),
       CashTransaction.findAll({ where: { type: 'walk-in' } }),
     ]);
-    const { transactions: paidWalkInTransactions, checkedOutBookings } = getWalkInRevenueRecords(
+    const { transactions: paidWalkInTransactions, cashBookings } = getWalkInRevenueRecords(
       walkInTransactions,
       grooming,
       hotel,
@@ -643,7 +644,7 @@ const getRevenueAnalytics = async (req, res, next) => {
     const groomingRevenue = groomingBuckets.reduce((total, bucket) => total + bucket.revenue, 0);
     const hotelRevenue = hotelBuckets.reduce((total, bucket) => total + bucket.revenue, 0);
     const walkInRevenue = walkInBuckets.reduce((total, bucket) => total + bucket.revenue, 0);
-    const checkedOutCashRevenue = checkedOutCashRevenueForPeriod(checkedOutBookings, period, buckets);
+    const cashBookingRevenue = cashBookingRevenueForPeriod(cashBookings, period, buckets);
     res.json({
       period,
       grooming: groomingBuckets,
@@ -656,7 +657,7 @@ const getRevenueAnalytics = async (req, res, next) => {
         grooming: groomingRevenue,
         hotel: hotelRevenue,
         walkIn: walkInRevenue,
-        combined: groomingRevenue + hotelRevenue + walkInRevenue - checkedOutCashRevenue,
+        combined: groomingRevenue + hotelRevenue + walkInRevenue - cashBookingRevenue,
       },
     });
   } catch (error) {

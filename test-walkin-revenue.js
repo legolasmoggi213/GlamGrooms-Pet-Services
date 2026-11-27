@@ -62,6 +62,16 @@ const invoke = async (handler, query = {}) => {
   assert.equal(revenue.walkIn.reduce((sum, bucket) => sum + bucket.revenue, 0), 715);
   assert.equal(revenue.totals.combined, stats.totalRevenue);
 
+  const groomingReport = await invoke(adminController.getOperationalReport, { type: 'grooming' });
+  assert.equal(groomingReport.rows.length, 4);
+  assert.deepEqual([...new Set(groomingReport.rows.map((row) => row[6]))].sort(), ['CASH', 'ONLINE PAYMENT']);
+  assert.ok(groomingReport.rows.some((row) => row[0] === 'g-online'));
+
+  const hotelReport = await invoke(adminController.getOperationalReport, { type: 'hotel' });
+  assert.equal(hotelReport.rows.length, 4);
+  assert.deepEqual([...new Set(hotelReport.rows.map((row) => row[7]))].sort(), ['CASH', 'ONLINE PAYMENT']);
+  assert.ok(hotelReport.rows.some((row) => row[0] === 'h-online'));
+
   const sales = await invoke(adminController.getWalkInSalesAnalytics, { period: 'daily' });
   assert.equal(sales.allTimeSales, 715);
   assert.equal(sales.allTimeTransactions, 7);

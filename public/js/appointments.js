@@ -77,17 +77,24 @@
     if (type === 'grooming') {
       if (ticketReady) {
         const ticketActionLabel = bookingStatus === 'in-progress' ? 'Check Out & Send Ticket' : 'Send Ticket';
-        actions.push(ticketSent
-          ? '<span class="appointment-payment-status">Ticket Sent</span>'
-          : actionButton(booking, type, 'send-ticket', ticketActionLabel, 'btn-success'));
+        if (ticketSent) {
+          actions.push('<span class="appointment-payment-status">Ticket Sent</span>');
+          if (bookingStatus === 'in-progress') actions.push(actionButton(booking, type, 'check-out', 'Check Out', 'btn-success'));
+        } else {
+          actions.push(actionButton(booking, type, 'send-ticket', ticketActionLabel, 'btn-success'));
+        }
       } else if (['pending', 'scheduled'].includes(bookingStatus)) {
         actions.push(actionButton(booking, type, 'confirm', 'Confirm', 'btn-success'));
       }
       if (booking.status === 'confirmed') actions.push(actionButton(booking, type, 'check-in', 'Check In', 'btn-outline'));
-      if (booking.status === 'in-progress' && booking.paymentMethod !== 'qrph') {
+      if (booking.status === 'in-progress') {
         const paymentStatus = booking.paymentStatus === 'paid' ? 'paid' : 'unpaid';
         actions.push(`<span class="appointment-payment-status">Payment: ${paymentStatus.toUpperCase()}</span>`);
-        actions.push(actionButton(booking, type, 'payment', paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid', paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'));
+        if (booking.paymentMethod === 'qrph') {
+          if (paymentStatus !== 'paid') actions.push(actionButton(booking, type, 'payment', 'Mark Paid', 'btn-success'));
+        } else {
+          actions.push(actionButton(booking, type, 'payment', paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid', paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'));
+        }
       }
       if (booking.status === 'completed' && booking.paymentStatus === 'paid') {
         actions.push(booking.paymentReceiptEmailSentAt
@@ -102,9 +109,12 @@
       }
     } else {
       if (ticketReady) {
-        actions.push(ticketSent
-          ? '<span class="appointment-payment-status">Ticket Sent</span>'
-          : actionButton(booking, type, 'send-ticket', bookingStatus === 'checked-in' ? 'Check Out & Send Ticket' : 'Send Ticket', 'btn-success'));
+        if (ticketSent) {
+          actions.push('<span class="appointment-payment-status">Ticket Sent</span>');
+          if (bookingStatus === 'checked-in') actions.push(actionButton(booking, type, 'check-out', 'Check Out', 'btn-success'));
+        } else {
+          actions.push(actionButton(booking, type, 'send-ticket', bookingStatus === 'checked-in' ? 'Check Out & Send Ticket' : 'Send Ticket', 'btn-success'));
+        }
       } else if (['pending', 'reserved'].includes(bookingStatus)) {
         actions.push(actionButton(booking, type, 'confirm', 'Confirm', 'btn-success'));
       }
@@ -114,7 +124,9 @@
       if (booking.status === 'checked-in') {
         const paymentStatus = booking.paymentStatus === 'paid' ? 'paid' : 'unpaid';
         actions.push(`<span class="appointment-payment-status">Payment: ${paymentStatus.toUpperCase()}</span>`);
-        if (booking.paymentMethod !== 'qrph') {
+        if (booking.paymentMethod === 'qrph') {
+          if (paymentStatus !== 'paid') actions.push(actionButton(booking, type, 'payment', 'Mark Paid', 'btn-success'));
+        } else {
           actions.push(actionButton(booking, type, 'payment', paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid', paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'));
         }
         if (paymentStatus !== 'paid') {
@@ -655,9 +667,14 @@
     }
     if (action === 'payment') {
       const paymentStatus = record.booking.paymentStatus === 'paid' ? 'unpaid' : 'paid';
+      const manualVerification = record.booking.paymentMethod === 'qrph';
+      if (manualVerification && !window.confirm('Only mark this online booking paid after confirming the successful payment in PayMongo. Continue?')) return;
       button.disabled = true;
       try {
-        await apiPut(`/${type}/${encodeURIComponent(id)}`, { paymentStatus });
+        await apiPut(`/${type}/${encodeURIComponent(id)}`, {
+          paymentStatus,
+          ...(manualVerification ? { manualVerification: true } : {}),
+        });
         noteBookingActivity(type, id);
         await refreshManageBooking(type, id);
         messageEl.className = 'text-success';

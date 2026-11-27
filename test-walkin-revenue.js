@@ -21,6 +21,7 @@ const cashTransactions = [
     id: 'pos-sale', type: 'walk-in', paymentStatus: 'paid', paymentMethod: 'cash', amount: 125, paidAt: now,
     bookingReferences: [{ type: 'grooming', id: 'g-pos' }, { type: 'hotel', id: 'h-pos' }],
   },
+  { id: 'online-pos-sale', type: 'walk-in', paymentStatus: 'paid', paymentMethod: 'qrph', amount: 90, paidAt: now, items: [] },
   { id: 'product-sale', type: 'walk-in', paymentStatus: 'paid', paymentMethod: 'cash', amount: 35, paidAt: now, items: [] },
 ];
 
@@ -54,23 +55,23 @@ const invoke = async (handler, query = {}) => {
 
 (async () => {
   const stats = await invoke(adminController.getStats);
-  assert.equal(stats.walkInRevenue, 625);
+  assert.equal(stats.walkInRevenue, 715);
 
   const revenue = await invoke(adminController.getRevenueAnalytics, { period: 'daily' });
-  assert.equal(revenue.totals.walkIn, 625);
-  assert.equal(revenue.walkIn.reduce((sum, bucket) => sum + bucket.revenue, 0), 625);
+  assert.equal(revenue.totals.walkIn, 715);
+  assert.equal(revenue.walkIn.reduce((sum, bucket) => sum + bucket.revenue, 0), 715);
   assert.equal(revenue.totals.combined, stats.totalRevenue);
 
   const sales = await invoke(adminController.getWalkInSalesAnalytics, { period: 'daily' });
-  assert.equal(sales.allTimeSales, 625);
-  assert.equal(sales.allTimeTransactions, 6);
+  assert.equal(sales.allTimeSales, 715);
+  assert.equal(sales.allTimeTransactions, 7);
 
   const breakdown = await invoke(adminController.getRevenueBreakdown);
-  assert.equal(breakdown.overTheCounter.reduce((sum, item) => sum + item.revenue, 0), 625);
+  assert.equal(breakdown.overTheCounter.reduce((sum, item) => sum + item.revenue, 0), 715);
 
   const report = await invoke(adminController.getOperationalReport, { type: 'walkin' });
-  assert.equal(report.rows.length, 6);
-  assert.equal(report.rows.reduce((sum, row) => sum + Number(row[6]), 0), 625);
+  assert.equal(report.rows.length, 7);
+  assert.equal(report.rows.reduce((sum, row) => sum + Number(row[6]), 0), 715);
   console.log('Walk-in revenue checks passed across admin/staff dashboards, analytics, breakdown, and report.');
 })().catch((error) => {
   console.error(error.stack || error);

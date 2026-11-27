@@ -83,7 +83,9 @@
             ${['reserved', 'confirmed'].includes(r.status) ? `<button class="btn btn-outline btn-sm" onclick='setResStatus(${escapeHtml(JSON.stringify(r.id))}, "checked-in", this)'>Check In</button>` : ''}
             ${r.status === 'checked-in' ? `
               <span class="appointment-payment-status">Payment: ${escapeHtml(String(r.paymentStatus || 'unpaid').toUpperCase())}</span>
-              ${r.paymentMethod !== 'qrph' ? `<button class="btn ${r.paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'} btn-sm" data-next-payment="${r.paymentStatus === 'paid' ? 'unpaid' : 'paid'}" onclick='setResPayment(${escapeHtml(JSON.stringify(r.id))}, this)'>${r.paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid'}</button>` : ''}
+              ${r.paymentMethod === 'qrph'
+                ? String(r.paymentStatus || '').toLowerCase() !== 'paid' ? `<button class="btn btn-success btn-sm" data-next-payment="paid" data-manual-verification="true" onclick='setResPayment(${escapeHtml(JSON.stringify(r.id))}, this)'>Mark Paid</button>` : ''
+                : `<button class="btn ${r.paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'} btn-sm" data-next-payment="${r.paymentStatus === 'paid' ? 'unpaid' : 'paid'}" onclick='setResPayment(${escapeHtml(JSON.stringify(r.id))}, this)'>${r.paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid'}</button>`}
               ${r.paymentStatus === 'paid'
                 ? `<button class="btn btn-success btn-sm" onclick='setResStatus(${escapeHtml(JSON.stringify(r.id))}, "checked-out", this)'>Check Out</button>`
                 : `<span class="appointment-payment-status">${r.paymentMethod === 'qrph' ? 'Awaiting online payment' : 'Mark paid before check out'}</span>`}
@@ -197,10 +199,15 @@
 
     window.setResPayment = async (id, button) => {
       const previousLabel = button.textContent;
+      const manualVerification = button.dataset.manualVerification === 'true';
+      if (manualVerification && !window.confirm('Only mark this online booking paid after confirming the successful payment in PayMongo. Continue?')) return;
       button.disabled = true;
       button.textContent = 'Saving payment…';
       try {
-        await apiPut(`/hotel/${id}`, { paymentStatus: button.dataset.nextPayment });
+        await apiPut(`/hotel/${id}`, {
+          paymentStatus: button.dataset.nextPayment,
+          ...(manualVerification ? { manualVerification: true } : {}),
+        });
         await loadReservations();
       } catch (error) {
         button.disabled = false;

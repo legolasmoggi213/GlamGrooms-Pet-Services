@@ -284,6 +284,37 @@
       }
     }
 
+    async function verifyPosPaymentReturn() {
+      const params = new URLSearchParams(location.search);
+      if (params.get('payment') !== 'success') return;
+      const transactionId = params.get('transaction_id');
+      if (!transactionId) {
+        showMessage('The payment return is missing its sale reference. Check saved receipts before taking payment again.', 'error');
+        return;
+      }
+
+      showMessage('Verifying the online payment and linked booking…', 'success');
+      try {
+        const result = await apiPost(`/admin/cash-transactions/${encodeURIComponent(transactionId)}/verify-payment`, {});
+        const transaction = result.transaction;
+        renderReceipt(
+          transaction,
+          Array.isArray(transaction.items) ? transaction.items : [],
+          transaction.paymentMethod,
+          transaction.tenderedAmount,
+          transaction.customerName,
+        );
+        showMessage('Online payment confirmed. The sale and linked booking are now recorded.', 'success');
+        await Promise.all([loadSavedReceipts(), loadSalesAnalytics()]);
+        const nextUrl = new URL(location.href);
+        nextUrl.searchParams.delete('payment');
+        nextUrl.searchParams.delete('transaction_id');
+        history.replaceState(null, '', nextUrl);
+      } catch (error) {
+        showMessage(`${error.message || 'Payment verification is still pending.'} Do not submit payment again. Reload this page shortly to check again.`, 'error');
+      }
+    }
+
     function renderReceipt(transaction, sale, paymentMethod, tenderedAmount, customerName) {
       const receipt = document.getElementById('pos-receipt');
       const savedReceipt = transaction?.receipt || {};
@@ -604,6 +635,7 @@
 
     loadSavedReceipts();
     loadSalesAnalytics();
+    verifyPosPaymentReturn();
     renderCart();
   </script>
 </body>

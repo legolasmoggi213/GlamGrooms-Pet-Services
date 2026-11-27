@@ -200,9 +200,10 @@ const paymentDetails = (paymentMethod) => ({
 
 const startGcashCheckout = async ({ req, bookingType, bookingId, amount, description }) => {
   const appUrl = new URL(process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`);
-  if (['glamgrooms.net', 'www.glamgrooms.net'].includes(appUrl.hostname.toLowerCase())) {
+  const requestHostname = String(req.get('host') || '').split(':')[0].toLowerCase();
+  if (['glamgrooms.net', 'www.glamgrooms.net'].includes(requestHostname)) {
     appUrl.protocol = 'https:';
-    appUrl.hostname = 'www.glamgrooms.net';
+    appUrl.hostname = requestHostname;
   }
   const baseUrl = appUrl.origin;
   return createQrPhCheckout({

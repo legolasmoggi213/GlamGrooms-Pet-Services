@@ -253,7 +253,9 @@ const updateReservation = async (req, res, next) => {
     const wasAlreadyCancelled = reservation.status === 'cancelled';
     const body = req.body || {};
     if (Object.prototype.hasOwnProperty.call(body, 'paymentStatus')) {
-      if (Object.keys(body).length !== 1) {
+      const manualVerification = body.manualVerification === true;
+      const expectedKeys = manualVerification ? ['paymentStatus', 'manualVerification'] : ['paymentStatus'];
+      if (Object.keys(body).length !== expectedKeys.length || !expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(body, key))) {
         return res.status(400).json({ error: 'Payment status must be updated separately.' });
       }
       const paymentStatus = String(body.paymentStatus).toLowerCase();
@@ -263,8 +265,11 @@ const updateReservation = async (req, res, next) => {
       if (reservation.status !== 'checked-in') {
         return res.status(409).json({ error: 'Payment can only be updated for checked-in reservations.' });
       }
-      if (reservation.paymentMethod === 'qrph') {
-        return res.status(409).json({ error: 'GCash payment status is updated automatically after payment verification.' });
+      if (reservation.paymentMethod === 'qrph' && (!manualVerification || paymentStatus !== 'paid')) {
+        return res.status(409).json({ error: 'Online payments may only be manually marked paid after verification.' });
+      }
+      if (manualVerification && reservation.paymentMethod !== 'qrph') {
+        return res.status(400).json({ error: 'Manual online payment verification is only valid for QR payments.' });
       }
       await reservation.update({
         paymentStatus,

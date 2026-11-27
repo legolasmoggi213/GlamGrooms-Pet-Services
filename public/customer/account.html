@@ -165,8 +165,8 @@
     const paymentSuccess = params.get('payment_success') === '1';
     const paymentPending = params.get('payment_pending') === '1';
     const paymentSessionId = params.get('session_id') || '';
-    const paymentBookingType = params.get('booking_type') || '';
-    const paymentBookingId = params.get('booking_id') || '';
+    const paymentBookingType = params.get('booking_type') || params.get('bookingType') || '';
+    const paymentBookingId = params.get('booking_id') || params.get('bookingId') || '';
     const deleteBtn = document.getElementById('delete-account-btn');
     const paymentRetryPanel = document.getElementById('payment-retry-panel');
     const retryPaymentButton = document.getElementById('retry-payment-verification');
@@ -463,6 +463,12 @@
           ['pending', 'reserved', 'confirmed', 'checked-in'].includes(String(item.status || '').toLowerCase())
           && String(item.checkOut || '') >= businessToday
         ));
+        const prioritizePaymentBooking = (bookings, type) => {
+          if (paymentBookingType !== type || !paymentBookingId) return;
+          bookings.sort((left, right) => Number(String(right.id) === paymentBookingId) - Number(String(left.id) === paymentBookingId));
+        };
+        prioritizePaymentBooking(activeGroomingBookings, 'grooming');
+        prioritizePaymentBooking(activeHotelBookings, 'hotel');
         document.getElementById('customer-greeting').textContent = p.name ? `Welcome back, ${p.name}` : 'My Dashboard';
 
         document.getElementById('profile').innerHTML = `

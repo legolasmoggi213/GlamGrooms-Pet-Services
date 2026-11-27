@@ -208,6 +208,7 @@ router.put('/admin/refunds/:bookingType/:id/transfer-link', adminOrStaff, bookin
 router.get('/admin/pos-sales', adminController.getWalkInSalesAnalytics);
 router.get('/admin/cash-transactions', adminController.listCashTransactions);
 router.post('/admin/cash-transactions', adminController.createCashTransaction);
+router.post('/admin/cash-transactions/:id/verify-payment', adminController.verifyWalkInPayment);
 
 // Keep the dashboard endpoint protected while sharing its catalog response.
 router.get('/admin/services', adminOrStaff, getServices);

@@ -1,6 +1,6 @@
 const { Customer, Pet, GroomingAppointment, HotelReservation, CashTransaction } = require('../models');
 const { firestore } = require('../config/firebase');
-const { createQrPhCheckout, getPayMongoKey } = require('../util/paymongo');
+const { createQrPhCheckout, getCheckoutSession, getPayMongoKey, isCheckoutSessionPaid } = require('../util/paymongo');
 const { isValidMobileNumber } = require('../util/mobileNumber');
 const { isDigitsOnly, isDecimalNumber } = require('../util/numericValidation');
 const groomingController = require('./groomingController');
@@ -1428,7 +1428,13 @@ const createCashTransaction = async (req, res, next) => {
       });
 
       if (paymentMethod === 'qrph') {
-        const appUrl = process.env.APP_URL || 'http://localhost:3000';
+        const appUrl = new URL(process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`);
+        const requestHostname = String(req.get('host') || '').split(':')[0].toLowerCase();
+        if (['glamgrooms.net', 'www.glamgrooms.net'].includes(requestHostname)) {
+          appUrl.protocol = 'https:';
+          appUrl.hostname = requestHostname;
+        }
+        const baseUrl = appUrl.origin;
         let checkout;
         try {
           checkout = await createQrPhCheckout({
@@ -1440,8 +1446,8 @@ const createCashTransaction = async (req, res, next) => {
               contact,
               transactionId: String(transaction.id),
             },
-            successUrl: `${appUrl}/admin/pos.html?payment=success&transaction_id=${encodeURIComponent(transaction.id)}`,
-            cancelUrl: `${appUrl}/admin/pos.html?payment=cancelled&transaction_id=${encodeURIComponent(transaction.id)}`,
+            successUrl: `${baseUrl}/admin/pos.html?payment=success&transaction_id=${encodeURIComponent(transaction.id)}`,
+            cancelUrl: `${baseUrl}/admin/pos.html?payment=cancelled&transaction_id=${encodeURIComponent(transaction.id)}`,
           });
           if (!checkout.id || !checkout.checkoutUrl) {
             throw new Error('PayMongo did not return a checkout session and payment URL.');
@@ -1551,6 +1557,80 @@ const createCashTransaction = async (req, res, next) => {
   }
 };
 
+  const verifyWalkInPayment = async (req, res, next) => {
+    try {
+      const transaction = await CashTransaction.findByPk(req.params.id);
+      if (!transaction) return res.status(404).json({ error: 'Walk-in transaction not found.' });
+      if (transaction.type !== 'walk-in' || transaction.paymentMethod !== 'qrph') {
+        return res.status(409).json({ error: 'This transaction is not an online walk-in sale.' });
+      }
+
+      const sessionId = String(transaction.paymentReference || '').trim();
+      if (!/^cs_[A-Za-z0-9]+$/.test(sessionId)) {
+        return res.status(409).json({ error: 'The PayMongo checkout session is not available for this sale.' });
+      }
+      const checkout = await getCheckoutSession(sessionId);
+      const attributes = checkout.data?.attributes || {};
+      const metadata = attributes.metadata || {};
+      if (metadata.type !== 'walk-in' || String(metadata.transactionId || '') !== String(transaction.id)) {
+        return res.status(409).json({ error: 'The PayMongo session does not match this walk-in sale.' });
+      }
+      if (!isCheckoutSessionPaid(attributes)) {
+        return res.status(409).json({ error: 'PayMongo has not confirmed this payment yet.' });
+      }
+
+      const paidAt = transaction.paidAt || new Date();
+      await transaction.update({
+        paymentStatus: 'paid',
+        paymentReference: sessionId,
+        paidAt,
+        receipt: { ...(transaction.receipt || {}), paymentStatus: 'paid', paymentReference: sessionId, paidAt },
+      });
+
+      await Promise.all((Array.isArray(transaction.bookingReferences) ? transaction.bookingReferences : [])
+        .map(async (reference) => {
+          if (!['grooming', 'hotel'].includes(reference.type) || !reference.id) return;
+          const Model = reference.type === 'grooming' ? GroomingAppointment : HotelReservation;
+          const booking = await Model.findByPk(reference.id);
+          if (!booking || booking.paymentMethod !== 'qrph' || booking.status === 'cancelled') return;
+          if (booking.paymentReference && booking.paymentReference !== sessionId) return;
+          if (booking.paymentStatus === 'paid' && (reference.type !== 'hotel' || booking.status === 'confirmed')) return;
+          await booking.update({
+            paymentStatus: 'paid',
+            paymentReference: sessionId,
+            paymentPaidAt: booking.paymentPaidAt || paidAt,
+            ...(reference.type === 'hotel' ? {
+              status: 'confirmed',
+              confirmedAt: booking.confirmedAt || paidAt,
+            } : {}),
+          });
+        }));
+
+      return res.json({
+        success: true,
+        transaction: {
+          id: transaction.id,
+          type: transaction.type,
+          customerName: transaction.customerName,
+          petName: transaction.petName || null,
+          contact: transaction.contact || null,
+          description: transaction.description,
+          amount: Number(transaction.amount || 0),
+          items: Array.isArray(transaction.items) ? transaction.items : [],
+          paymentMethod: transaction.paymentMethod,
+          paymentStatus: 'paid',
+          paymentReference: sessionId,
+          paidAt,
+          tenderedAmount: Number(transaction.tenderedAmount || transaction.amount || 0),
+          changeDue: Number(transaction.changeDue || 0),
+          receipt: { ...(transaction.receipt || {}), paymentStatus: 'paid', paymentReference: sessionId, paidAt },
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
 module.exports = {
   getStats,
   getRecentActivity,
@@ -1561,4 +1641,5 @@ module.exports = {
   getWalkInSalesAnalytics,
   listCashTransactions,
   createCashTransaction,
+  verifyWalkInPayment,
 };

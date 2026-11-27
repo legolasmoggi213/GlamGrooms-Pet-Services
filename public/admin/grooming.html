@@ -157,7 +157,9 @@
             ${a.status === 'confirmed' ? `<button class="btn btn-outline btn-sm" onclick='setApptStatus(${escapeHtml(JSON.stringify(a.id))}, "in-progress", this)'>Check In</button>` : ''}
             ${a.status === 'in-progress' ? `
               <span class="appointment-payment-status">Payment: ${escapeHtml(String(a.paymentStatus || 'unpaid').toUpperCase())}</span>
-              ${a.paymentMethod !== 'qrph' ? `<button class="btn ${a.paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'} btn-sm" data-payment-status="${a.paymentStatus === 'paid' ? 'unpaid' : 'paid'}" onclick='setApptPayment(${escapeHtml(JSON.stringify(a.id))}, this)'>${a.paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid'}</button>` : ''}
+              ${a.paymentMethod === 'qrph'
+                ? String(a.paymentStatus || '').toLowerCase() !== 'paid' ? `<button class="btn btn-success btn-sm" data-payment-status="paid" data-manual-verification="true" onclick='setApptPayment(${escapeHtml(JSON.stringify(a.id))}, this)'>Mark Paid</button>` : ''
+                : `<button class="btn ${a.paymentStatus === 'paid' ? 'btn-outline' : 'btn-success'} btn-sm" data-payment-status="${a.paymentStatus === 'paid' ? 'unpaid' : 'paid'}" onclick='setApptPayment(${escapeHtml(JSON.stringify(a.id))}, this)'>${a.paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid'}</button>`}
               ${a.paymentStatus === 'paid' ? `<button class="btn btn-success btn-sm" onclick='checkoutAppt(${escapeHtml(JSON.stringify(a.id))}, this)'>Check Out</button>` : `<span class="appointment-payment-status">${a.paymentMethod === 'qrph' ? 'Awaiting online payment' : 'Mark paid before check out'}</span>`}
             ` : ''}
             <button class="btn btn-outline btn-sm" onclick='viewAppt(${escapeHtml(JSON.stringify(a.id))})'>View</button>
@@ -342,10 +344,15 @@
 
     window.setApptPayment = async (id, button) => {
       const previousLabel = button.textContent;
+      const manualVerification = button.dataset.manualVerification === 'true';
+      if (manualVerification && !window.confirm('Only mark this online booking paid after confirming the successful payment in PayMongo. Continue?')) return;
       button.disabled = true;
       button.textContent = 'Saving payment…';
       try {
-        await apiPut(`/grooming/${id}`, { paymentStatus: button.dataset.paymentStatus });
+        await apiPut(`/grooming/${id}`, {
+          paymentStatus: button.dataset.paymentStatus,
+          ...(manualVerification ? { manualVerification: true } : {}),
+        });
         await loadAppointments();
       } catch (error) {
         button.disabled = false;

@@ -40,7 +40,7 @@
           </div>
           <div class="field">
             <label for="c-phone">Phone *</label>
-            <input id="c-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" data-mobile-number pattern="[0-9]{11}" title="Enter exactly 11 digits." required />
+            <input id="c-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" data-mobile-number data-mobile-number-prefix="09" pattern="09[0-9]{9}" maxlength="11" title="Enter 9 digits after the fixed 09 prefix." required value="09" />
           </div>
           <div class="field full">
             <label for="c-email">Email *</label>

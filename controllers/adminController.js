@@ -1446,7 +1446,7 @@ const createCashTransaction = async (req, res, next) => {
               contact,
               transactionId: String(transaction.id),
             },
-            successUrl: `${baseUrl}/admin/pos.html?payment=success&transaction_id=${encodeURIComponent(transaction.id)}`,
+            successUrl: `${baseUrl}/admin/pos.html?payment=success&transaction_id=${encodeURIComponent(transaction.id)}&popup=1`,
             cancelUrl: `${baseUrl}/admin/pos.html?payment=cancelled&transaction_id=${encodeURIComponent(transaction.id)}`,
           });
           if (!checkout.id || !checkout.checkoutUrl) {

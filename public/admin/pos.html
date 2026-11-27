@@ -146,6 +146,8 @@
     let catalog = [];
     let categoryFilter = 'all';
     let salesRequest = 0;
+    const pendingPaymentChannels = new Map();
+    const paymentChannelName = (transactionId) => `glamgrooms-pos-payment-${transactionId}`;
 
     const money = (value) => fmtMoney(value);
     const receiptMoney = (value) => `PHP ${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -260,6 +262,27 @@
       message.hidden = false;
     }
 
+    const watchForPaymentReturn = (transactionId) => {
+      if (typeof BroadcastChannel !== 'function') return;
+      const channel = new BroadcastChannel(paymentChannelName(transactionId));
+      pendingPaymentChannels.set(String(transactionId), channel);
+      channel.addEventListener('message', async (event) => {
+        const transaction = event.data?.type === 'verified' ? event.data.transaction : null;
+        if (!transaction) return;
+        channel.close();
+        pendingPaymentChannels.delete(String(transactionId));
+        renderReceipt(
+          transaction,
+          Array.isArray(transaction.items) ? transaction.items : [],
+          transaction.paymentMethod,
+          transaction.tenderedAmount,
+          transaction.customerName,
+        );
+        showMessage('Online payment confirmed. The sale and linked booking are now recorded.', 'success');
+        await Promise.all([loadSavedReceipts(), loadSalesAnalytics()]);
+      });
+    };
+
     async function loadSalesAnalytics() {
       const requestId = ++salesRequest;
       salesMessage.hidden = true;
@@ -297,6 +320,13 @@
       try {
         const result = await apiPost(`/admin/cash-transactions/${encodeURIComponent(transactionId)}/verify-payment`, {});
         const transaction = result.transaction;
+        if (params.get('popup') === '1' && typeof BroadcastChannel === 'function') {
+          const channel = new BroadcastChannel(paymentChannelName(transactionId));
+          channel.postMessage({ type: 'verified', transaction });
+          channel.close();
+          window.close();
+          return;
+        }
         renderReceipt(
           transaction,
           Array.isArray(transaction.items) ? transaction.items : [],
@@ -509,6 +539,15 @@
         showMessage('Complete one pet hotel room reservation per checkout.', 'error');
         return;
       }
+      let paymentPopup = null;
+      if (paymentMethod === 'qrph') {
+        paymentPopup = window.open('about:blank', '_blank', 'popup,width=480,height=760,resizable=yes,scrollbars=yes');
+        if (paymentPopup) {
+          paymentPopup.opener = null;
+          paymentPopup.document.title = 'PayMongo checkout';
+          paymentPopup.document.body.textContent = 'Connecting to the secure PayMongo checkout…';
+        }
+      }
       if (hotelItems.length) {
         const hotelItem = hotelItems[0];
         const roomType = String(hotelItem.catalogId || '').replace(/-(weekday|weekend)$/, '');
@@ -527,10 +566,12 @@
             hotelItem.unit = 'stay';
             renderCart();
             showMessage(`The hotel price for the selected dates is ${money(quotedTotal)}. Review the updated total and complete checkout again.`, 'success');
+            if (paymentPopup && !paymentPopup.closed) paymentPopup.close();
             return;
           }
         } catch (error) {
           showMessage(error.message || 'Unable to calculate the hotel stay total.', 'error');
+          if (paymentPopup && !paymentPopup.closed) paymentPopup.close();
           return;
         }
       }
@@ -569,16 +610,29 @@
         renderCart();
         document.getElementById('sale-contact').value = '09';
 
-        if (paymentMethod === 'qrph' && result.checkoutUrl) {
-          window.open(result.checkoutUrl, '_blank', 'width=430,height=760,noopener,noreferrer');
-          showMessage('Complete the pending payment using the secure PayMongo checkout page.', 'success');
-          const checkoutLink = document.createElement('a');
-          checkoutLink.href = result.checkoutUrl;
-          checkoutLink.target = '_blank';
-          checkoutLink.rel = 'noopener noreferrer';
-          checkoutLink.className = 'btn btn-outline btn-sm';
-          checkoutLink.textContent = 'Open PayMongo checkout';
-          document.getElementById('pos-message').append(' ', checkoutLink);
+        if (paymentMethod === 'qrph') {
+          if (!result.checkoutUrl || !result.transaction?.id) {
+            throw new Error('The sale was created, but PayMongo did not return checkout details. Do not submit payment again; check saved receipts.');
+          }
+          watchForPaymentReturn(result.transaction.id);
+          if (paymentPopup && !paymentPopup.closed) {
+            paymentPopup.location.replace(result.checkoutUrl);
+          } else {
+            showMessage('The PayMongo popup was blocked. Use the button below to open checkout; this POS page will stay open.', 'success');
+            const openCheckoutButton = document.createElement('button');
+            openCheckoutButton.type = 'button';
+            openCheckoutButton.className = 'btn btn-outline btn-sm';
+            openCheckoutButton.textContent = 'Open PayMongo checkout';
+            openCheckoutButton.addEventListener('click', () => {
+              const popup = window.open(result.checkoutUrl, '_blank', 'popup,width=480,height=760,resizable=yes,scrollbars=yes');
+              if (!popup) {
+                showMessage('Allow popups for this site, then select Open PayMongo checkout again.', 'error');
+                return;
+              }
+              popup.opener = null;
+            });
+            document.getElementById('pos-message').append(' ', openCheckoutButton);
+          }
           return;
         }
 
@@ -586,6 +640,7 @@
         renderReceipt(result.transaction, sale, paymentMethod, tenderedAmount, customerName);
         await Promise.all([loadSavedReceipts(), loadSalesAnalytics()]);
       } catch (error) {
+        if (paymentPopup && !paymentPopup.closed) paymentPopup.close();
         showMessage(error.message || 'Unable to complete this sale.', 'error');
       } finally {
         checkoutButton.textContent = 'Complete sale';

@@ -254,7 +254,7 @@ const updateAppointment = async (req, res, next) => {
       date: nextDate,
       time: nextTime,
       status: status || appointment.status,
-      notes: notes === undefined ? appointment.notes : notes,
+      notes: notes === undefined ? appointment.notes ?? null : notes,
       pickupTime: pickupTime === undefined ? (appointment.pickupTime || null) : (pickupTime || null),
       customerId: customerId === undefined ? appointment.customerId : customerId,
       petId: petId === undefined ? appointment.petId : petId,

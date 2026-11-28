@@ -383,7 +383,7 @@ const updateReservation = async (req, res, next) => {
       checkOut: nextCheckOut,
       checkOutTime: checkOutTime || reservation.checkOutTime || null,
       status: nextStatus,
-      notes: notes === undefined ? reservation.notes : notes,
+      notes: notes === undefined ? reservation.notes ?? null : notes,
       customerId: customerId === undefined ? reservation.customerId : customerId,
       petId: petId === undefined ? reservation.petId : petId,
       pricePerNight,

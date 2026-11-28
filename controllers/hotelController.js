@@ -347,7 +347,12 @@ const updateReservation = async (req, res, next) => {
     }
     const nextPetRooms = sourcePetRooms.map((petRoom, index) => {
       const petRoomType = nextPetRoomTypes[index];
-      return { ...petRoom, roomType: petRoomType, pricePerNight: quote.petQuotes[index]?.effectiveNightlyRate || 0 };
+      return {
+        ...petRoom,
+        petName: petRoom.petName ?? reservation.petNames?.[index] ?? null,
+        roomType: petRoomType,
+        pricePerNight: quote.petQuotes[index]?.effectiveNightlyRate || 0,
+      };
     });
     const pricePerNight = quote.total / nights;
     const needsAdminConfirmation = status === 'confirmed' && !reservation.confirmedAt;

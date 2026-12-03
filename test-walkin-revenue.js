@@ -61,14 +61,19 @@ const invoke = async (handler, query = {}) => {
   assert.equal(revenue.totals.walkIn, 715);
   assert.equal(revenue.walkIn.reduce((sum, bucket) => sum + bucket.revenue, 0), 715);
   assert.equal(revenue.totals.combined, stats.totalRevenue);
+  assert.deepEqual(revenue.paymentSummary.grooming, { cash: 955, online: 300 });
+  assert.deepEqual(revenue.paymentSummary.hotel, { cash: 335, online: 500 });
+  assert.deepEqual(revenue.paymentSummary.walkIn, { cash: 625, online: 90 });
 
   const groomingReport = await invoke(adminController.getOperationalReport, { type: 'grooming' });
   assert.equal(groomingReport.rows.length, 4);
+  assert.deepEqual(groomingReport.paymentSummary, { cash: 255, online: 300 });
   assert.deepEqual([...new Set(groomingReport.rows.map((row) => row[6]))].sort(), ['CASH', 'ONLINE PAYMENT']);
   assert.ok(groomingReport.rows.some((row) => row[0] === 'g-online'));
 
   const hotelReport = await invoke(adminController.getOperationalReport, { type: 'hotel' });
   assert.equal(hotelReport.rows.length, 4);
+  assert.deepEqual(hotelReport.paymentSummary, { cash: 335, online: 500 });
   assert.deepEqual([...new Set(hotelReport.rows.map((row) => row[7]))].sort(), ['CASH', 'ONLINE PAYMENT']);
   assert.ok(hotelReport.rows.some((row) => row[0] === 'h-online'));
 
@@ -82,6 +87,7 @@ const invoke = async (handler, query = {}) => {
   const report = await invoke(adminController.getOperationalReport, { type: 'walkin' });
   assert.equal(report.rows.length, 7);
   assert.equal(report.rows.reduce((sum, row) => sum + Number(row[6]), 0), 715);
+  assert.deepEqual(report.paymentSummary, { cash: 625, online: 90 });
   console.log('Walk-in revenue checks passed across admin/staff dashboards, analytics, breakdown, and report.');
 })().catch((error) => {
   console.error(error.stack || error);

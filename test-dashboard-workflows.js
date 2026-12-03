@@ -33,14 +33,14 @@ const invoke = async (handler, bookingType, bookingId) => {
 
 (async () => {
   groomingBooking = {
-    id: 'g-confirmed', customerId: customer.id, status: 'confirmed', confirmedAt: new Date(),
+    id: 'g-confirmed', customerId: customer.id, status: 'confirmed',
     paymentMethod: 'cash', paymentStatus: 'unpaid', date: futureDate, time: '10:00',
   };
   const groomingRequest = await invoke(requestCustomerBookingReschedule, 'grooming', groomingBooking.id);
   assert.equal(groomingRequest.statusCode, 409);
 
   hotelBooking = {
-    id: 'h-confirmed', customerId: customer.id, status: 'confirmed', confirmedAt: new Date(),
+    id: 'h-reserved', customerId: customer.id, status: 'reserved',
     paymentMethod: 'cash', paymentStatus: 'unpaid', checkIn: futureDate, checkInTime: '10:00',
   };
   const hotelRequest = await invoke(requestCustomerBookingReschedule, 'hotel', hotelBooking.id);
@@ -50,6 +50,13 @@ const invoke = async (handler, bookingType, bookingId) => {
   assert.equal(directUpdate.statusCode, 409);
 
   groomingBooking = {
+    id: 'g-confirmed-at', customerId: customer.id, status: 'pending', confirmedAt: new Date(),
+    paymentMethod: 'cash', paymentStatus: 'unpaid', date: futureDate, time: '10:00',
+  };
+  const confirmedAtRequest = await invoke(requestCustomerBookingReschedule, 'grooming', groomingBooking.id);
+  assert.equal(confirmedAtRequest.statusCode, 409);
+
+  groomingBooking = {
     id: 'g-pending', customerId: customer.id, status: 'pending',
     paymentMethod: 'cash', paymentStatus: 'unpaid', date: futureDate, time: '10:00',
   };
@@ -57,7 +64,7 @@ const invoke = async (handler, bookingType, bookingId) => {
   assert.equal(pendingRequest.statusCode, 400);
   assert.match(pendingRequest.body.error, /valid appointment date/i);
 
-  console.log('Reschedule eligibility checks passed: confirmed bookings blocked; pending bookings reach validation.');
+  console.log('Reschedule eligibility checks passed: accepted and confirmed bookings blocked; pending bookings reach validation.');
 })().catch((error) => {
   console.error(error.stack || error);
   process.exitCode = 1;

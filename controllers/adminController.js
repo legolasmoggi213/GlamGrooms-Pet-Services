@@ -118,6 +118,18 @@ const aggregateWalkInRevenue = (transactions, period, buckets) => {
   return buckets.map(({ key, label }) => ({ label, ...values.get(key) }));
 };
 
+const aggregatePaymentRevenue = (records, amountField, getDateKey, buckets, period) => {
+  const validKeys = new Set(buckets.map(({ key }) => key));
+  const totals = { cash: 0, online: 0 };
+  for (const record of records) {
+    const dateKey = getDateKey(record);
+    if (!dateKey || !validKeys.has(revenuePeriodKey(dateKey, period))) continue;
+    const method = String(record.paymentMethod || '').toLowerCase() === 'qrph' ? 'online' : 'cash';
+    totals[method] += Number(record[amountField] || 0);
+  }
+  return totals;
+};
+
 const walkInRevenueItems = (transaction) => {
   const items = Array.isArray(transaction.items) ? transaction.items : [];
   if (!items.length) {
@@ -645,6 +657,11 @@ const getRevenueAnalytics = async (req, res, next) => {
     const hotelRevenue = hotelBuckets.reduce((total, bucket) => total + bucket.revenue, 0);
     const walkInRevenue = walkInBuckets.reduce((total, bucket) => total + bucket.revenue, 0);
     const cashBookingRevenue = cashBookingRevenueForPeriod(cashBookings, period, buckets);
+    const paymentSummary = {
+      grooming: aggregatePaymentRevenue(grooming, 'price', revenueDateKey, buckets, period),
+      hotel: aggregatePaymentRevenue(hotel, 'totalPrice', revenueDateKey, buckets, period),
+      walkIn: aggregatePaymentRevenue(paidWalkInTransactions, 'amount', walkInSalesDateKey, buckets, period),
+    };
     res.json({
       period,
       grooming: groomingBuckets,
@@ -653,6 +670,7 @@ const getRevenueAnalytics = async (req, res, next) => {
       groomingServices,
       hotelServices,
       walkInServices,
+      paymentSummary,
       totals: {
         grooming: groomingRevenue,
         hotel: hotelRevenue,
@@ -742,6 +760,12 @@ const formatReportLabel = (value) => String(value || '')
   })
   .join(' ');
 
+const summarizeReportPayments = (rows, paymentIndex, amountIndex) => rows.reduce((summary, row) => {
+  const method = row[paymentIndex] === 'ONLINE PAYMENT' ? 'online' : 'cash';
+  summary[method] += Number(row[amountIndex]) || 0;
+  return summary;
+}, { cash: 0, online: 0 });
+
 const getOperationalReport = async (req, res, next) => {
   try {
     const type = String(req.query.type || '');
@@ -824,6 +848,7 @@ const getOperationalReport = async (req, res, next) => {
         title: 'Grooming Report',
         headers: ['Appointment ID', 'CUSTOMER', 'PET', 'SERVICES APPLIED', 'CHECK IN TIME', 'STATUS', 'PAYMENT TYPE', 'PAYMENT STATUS', 'PAYMENT TOTAL'],
         rows,
+        paymentSummary: summarizeReportPayments(rows, 6, 8),
       });
     }
 
@@ -861,6 +886,7 @@ const getOperationalReport = async (req, res, next) => {
         title: 'Hotel Report',
         headers: ['Reservation ID', 'Customer', 'Pet(s)', 'Room(s)', 'Check-in', 'Check-out', 'Status', 'Payment', 'Payment status', 'Amount (PHP)'],
         rows,
+        paymentSummary: summarizeReportPayments(rows, 7, 9),
       });
     }
 
@@ -904,6 +930,7 @@ const getOperationalReport = async (req, res, next) => {
       title: 'Walk-in Report',
       headers: ['Transaction ID', 'Customer', 'Pet', 'Sale/items', 'Payment', 'Payment status', 'Amount (PHP)', 'Cash tendered', 'Change', 'Date'],
       rows,
+      paymentSummary: summarizeReportPayments(rows, 4, 6),
     });
   } catch (error) {
     next(error);

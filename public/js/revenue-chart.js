@@ -211,6 +211,58 @@
     };
 
     drawReportHeading();
+    const paymentSummary = data.paymentSummary || {};
+    const paymentRows = [
+      ['Grooming', paymentSummary.grooming || {}],
+      ['Hotel', paymentSummary.hotel || {}],
+      ['Walk-in', paymentSummary.walkIn || {}],
+    ].map(([label, totals]) => {
+      const cash = Number(totals.cash) || 0;
+      const online = Number(totals.online) || 0;
+      return [label, cash, online, cash + online];
+    });
+    paymentRows.push(['Total',
+      paymentRows.reduce((sum, row) => sum + row[1], 0),
+      paymentRows.reduce((sum, row) => sum + row[2], 0),
+      paymentRows.reduce((sum, row) => sum + row[3], 0),
+    ]);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10);
+    pdf.setTextColor(25, 30, 50);
+    pdf.text('Sales by category and payment method', margin, y);
+    y += 5;
+    const paymentHeaders = ['Category', 'Cash', 'Online Payment', 'Total'];
+    const paymentWidths = [pageWidth - margin * 2 - 3 * 58, 58, 58, 58];
+    let paymentX = margin;
+    pdf.setFontSize(7);
+    pdf.setDrawColor(207, 211, 205);
+    paymentHeaders.forEach((header, index) => {
+      pdf.setFillColor(32, 45, 50);
+      pdf.rect(paymentX, y, paymentWidths[index], 10, 'FD');
+      pdf.setTextColor(255, 255, 255);
+      pdf.text(header, paymentX + 2, y + 6.5);
+      paymentX += paymentWidths[index];
+    });
+    y += 10;
+    paymentRows.forEach((row, rowIndex) => {
+      paymentX = margin;
+      pdf.setFont('helvetica', rowIndex === paymentRows.length - 1 ? 'bold' : 'normal');
+      pdf.setFontSize(8);
+      row.forEach((value, index) => {
+        if (rowIndex === paymentRows.length - 1) pdf.setFillColor(234, 232, 220);
+        else if (rowIndex % 2 === 0) pdf.setFillColor(250, 249, 245);
+        if (rowIndex === paymentRows.length - 1 || rowIndex % 2 === 0) {
+          pdf.rect(paymentX, y, paymentWidths[index], 9, 'F');
+        }
+        pdf.rect(paymentX, y, paymentWidths[index], 9, 'S');
+        pdf.setTextColor(37, 50, 56);
+        const text = index === 0 ? value : formatPdfMoney(value);
+        pdf.text(text, paymentX + 2, y + 6);
+        paymentX += paymentWidths[index];
+      });
+      y += 9;
+    });
+    y += 7;
     const grooming = data.grooming || [];
     const hotel = data.hotel || [];
     const walkIn = data.walkIn || [];

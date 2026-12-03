@@ -133,6 +133,44 @@
     );
   };
 
+  const drawCombinedSummary = (pdf, reports, subtitle) => {
+    let y = addPageHeading(pdf, 'Sales Summary', subtitle);
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const widths = [pageWidth - 24 - 3 * 58, 58, 58, 58];
+    const headers = ['Category', 'Cash', 'Online Payment', 'Total'];
+    const rows = reports.map((report) => {
+      const summary = report.paymentSummary || { cash: 0, online: 0 };
+      const cash = Number(summary.cash) || 0;
+      const online = Number(summary.online) || 0;
+      return [titles[report.type], cash, online, cash + online];
+    });
+    const grandTotal = rows.reduce((sum, row) => sum + row[3], 0);
+    rows.push(['Total',
+      rows.reduce((sum, row) => sum + row[1], 0),
+      rows.reduce((sum, row) => sum + row[2], 0),
+      grandTotal,
+    ]);
+    y = drawHeaderRow(pdf, headers, widths, y);
+    rows.forEach((row, rowIndex) => {
+      const rowHeight = 11;
+      let x = 12;
+      pdf.setFont('helvetica', rowIndex === rows.length - 1 ? 'bold' : 'normal');
+      pdf.setFontSize(9);
+      pdf.setDrawColor(220, 223, 218);
+      row.forEach((value, cellIndex) => {
+        if (rowIndex === rows.length - 1) pdf.setFillColor(234, 232, 220);
+        else if (rowIndex % 2 === 0) pdf.setFillColor(250, 249, 245);
+        if (rowIndex === rows.length - 1 || rowIndex % 2 === 0) pdf.rect(x, y, widths[cellIndex], rowHeight, 'F');
+        pdf.rect(x, y, widths[cellIndex], rowHeight, 'S');
+        pdf.setTextColor(37, 50, 56);
+        const text = cellIndex === 0 ? value : `PHP ${Number(value).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        pdf.text(text, x + 3, y + 7);
+        x += widths[cellIndex];
+      });
+      y += rowHeight;
+    });
+  };
+
   const downloadReports = async (types, button) => {
     if (!window.jspdf || !window.jspdf.jsPDF) {
       setMessage('PDF export is unavailable. Check your connection, refresh, and try again.', true);
@@ -157,7 +195,7 @@
     try {
       const { jsPDF } = window.jspdf;
       const subtitle = `${dateRangeLabel} | ${paymentLabel} | Generated ${new Date().toLocaleString()}`;
-      let pdf;
+      const reports = [];
       let reportCount = 0;
       for (const type of types) {
         const query = new URLSearchParams({ type, paymentMethod: filter });
@@ -170,9 +208,15 @@
         const report = await response.json();
         if (!response.ok) throw new Error(report.error || `Report request failed (${response.status}).`);
         const headers = reportHeaders[type].map((fallback, index) => String(report.headers?.[index] || fallback));
-        if (!pdf) pdf = new jsPDF('l', 'mm', 'a4');
-        else pdf.addPage();
-
+        reports.push({ ...report, headers, type });
+        reportCount += report.rows.length;
+      }
+      const pdf = new jsPDF('l', 'mm', 'a4');
+      if (isCombined) drawCombinedSummary(pdf, reports, subtitle);
+      for (const [index, report] of reports.entries()) {
+        if (isCombined || index > 0) pdf.addPage();
+        const type = report.type;
+        const headers = report.headers;
         let y = addPageHeading(pdf, report.title, subtitle);
         y = drawHeaderRow(pdf, headers, reportWidths[type], y);
         y = drawRows(pdf, { ...report, headers }, type, y, subtitle);
@@ -188,7 +232,6 @@
           counts[method] += 1;
         });
         drawPaymentSummary(pdf, y + 2, counts, totals, report.title, subtitle);
-        reportCount += report.rows.length;
       }
       addPageNumbers(pdf);
 

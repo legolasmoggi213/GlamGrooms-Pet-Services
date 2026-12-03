@@ -11,13 +11,13 @@
     hotel: new Set(['checked-out']),
   };
   let isAdmin = false;
-  let canDeleteCancelledBookings = false;
   let bookings = [];
   let rescheduleRequests = [];
   const recentCustomerActivity = new Map();
   const recentBookingActivity = new Map();
   const groomingServices = ['bath', 'nail-trim', 'haircut', 'deshedding', 'full-groom'];
   const groomingStatuses = ['pending', 'scheduled', 'confirmed', 'in-progress', 'cancelled'];
+  const isCancelledBooking = (booking) => ['cancelled', 'canceled'].includes(String(booking.status || '').toLowerCase());
 
   const noteCustomerActivity = (customerId) => {
     if (customerId != null) recentCustomerActivity.set(String(customerId), Date.now());
@@ -70,6 +70,7 @@
   const manageActionsFor = (booking, type) => {
     const actions = [];
     const bookingStatus = String(booking.status || '').toLowerCase();
+    const isCancelled = isCancelledBooking(booking);
     const ticketReady = type === 'grooming'
       ? ['in-progress', 'completed'].includes(bookingStatus) && String(booking.paymentStatus || '').toLowerCase() === 'paid'
       : bookingStatus === 'checked-out' || (bookingStatus === 'checked-in' && booking.paymentStatus === 'paid');
@@ -140,7 +141,7 @@
       }
       if (canReschedule(booking, type)) actions.push(actionButton(booking, type, 'reschedule', 'Reschedule', 'btn-outline'));
     }
-    if (isAdmin || (canDeleteCancelledBookings && booking.status === 'cancelled')) {
+    if (isAdmin && !isCancelled) {
       actions.push(actionButton(booking, type, 'delete', 'Delete', 'btn-danger'));
     }
     return actions;
@@ -286,7 +287,8 @@
 
   const renderRows = (type, rowsEl, emptyMessage) => {
     const typeBookings = bookings.filter((item) => item.type === type
-      && !terminalStatuses[type].has(String(item.booking.status || '').toLowerCase()));
+      && !terminalStatuses[type].has(String(item.booking.status || '').toLowerCase())
+      && !isCancelledBooking(item.booking));
     if (!typeBookings.length) {
       rowsEl.innerHTML = `<tr><td colspan="5" class="empty">${emptyMessage}</td></tr>`;
       return;
@@ -322,14 +324,14 @@
   const renderTransactionHistory = () => {
     const completedBookings = bookings
       .filter((item) => isTerminalBooking(item.type, item.booking)
-        || ['cancelled', 'canceled'].includes(String(item.booking.status || '').toLowerCase()))
+        || isCancelledBooking(item.booking))
       .sort((left, right) => transactionCompletionTime(right) - transactionCompletionTime(left));
     if (!completedBookings.length) {
       transactionHistoryRowsEl.innerHTML = '<tr><td colspan="8" class="empty">No completed or cancelled bookings yet.</td></tr>';
       return;
     }
     transactionHistoryRowsEl.innerHTML = completedBookings.map(({ type, booking }) => {
-      const isCancelled = ['cancelled', 'canceled'].includes(String(booking.status || '').toLowerCase());
+      const isCancelled = isCancelledBooking(booking);
       const completionLabel = isCancelled ? 'Cancelled' : type === 'grooming' ? 'Completed' : 'Checked out';
       const completionDate = isCancelled
         ? booking.updatedAt || booking.createdAt
@@ -487,7 +489,6 @@
     if (!sessionResponse.ok) throw new Error(`Unable to verify your role (${sessionResponse.status}).`);
     const session = await sessionResponse.json();
     isAdmin = session.role === 'ADMIN';
-    canDeleteCancelledBookings = isAdmin || session.role === 'STAFF' || String(session.role || '').startsWith('STAFF:');
     rescheduleRequests = requests;
     bookings = [
       ...grooming.map((booking) => ({ type: 'grooming', booking })),
@@ -704,7 +705,7 @@
       }
       return;
     }
-    if (action !== 'delete' || (!isAdmin && !(canDeleteCancelledBookings && record.booking.status === 'cancelled'))) return;
+    if (action !== 'delete' || !isAdmin || isCancelledBooking(record.booking)) return;
     const label = type === 'grooming' ? 'appointment' : 'reservation';
     if (!window.confirm(`Permanently delete this ${label}?`)) return;
     button.disabled = true;
